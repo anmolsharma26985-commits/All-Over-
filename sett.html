@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Settlement Given - USDT Report</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<style>
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #f1f5f9;
+  padding: 20px;
+}
+
+.container {
+  max-width: 1100px;
+  margin: auto;
+  background: #ffffff;
+  padding: 25px;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+}
+
+h2 {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.input-box {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+
+input {
+  padding: 10px;
+  flex: 1;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+}
+
+button {
+  padding: 10px 15px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.addBtn { background: #2563eb; color: white; }
+.editBtn { background: #f59e0b; color: white; }
+.saveBtn { background: #16a34a; color: white; }
+.downloadBtn { background: #111827; color: white; margin-top: 15px; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 20px;
+}
+
+th, td {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  text-align: center;
+}
+
+th {
+  background: #111827;
+  color: white;
+}
+
+.report-box {
+  background: white;
+  padding: 20px;
+}
+
+.total {
+  text-align: right;
+  font-weight: bold;
+  margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Settlement Given - USDT Report</h2>
+
+  <div class="input-box">
+    <input type="text" id="merchant" placeholder="Merchant Name">
+    <input type="number" id="inr" placeholder="INR Amount">
+    <input type="number" id="rate" placeholder="USDT Rate">
+    <button class="addBtn" onclick="addData()">Add</button>
+  </div>
+
+  <!-- REPORT AREA -->
+  <div id="reportOnly" class="report-box">
+
+    <!-- HEADER -->
+    <div style="text-align:center; margin-bottom:10px;">
+      <h2 style="margin:0;">Settlement Given (USDT)</h2>
+    </div>
+
+    <!-- IST DATE -->
+    <div id="reportDate" style="text-align:center; font-size:13px; color:#666; margin-bottom:10px;"></div>
+
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Merchant</th>
+          <th>INR</th>
+          <th>Rate</th>
+          <th>USDT</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="total" id="totalUSDT">Total USDT: 0</div>
+
+  </div>
+
+  <button class="downloadBtn" onclick="downloadReport()">Download Report</button>
+
+</div>
+
+<script>
+
+let count = 0;
+
+/* 🇮🇳 IST DATE (INDIA ONLY) */
+// function setReportDate() {
+//   let now = new Date();
+
+//   let options = {
+//     timeZone: "Asia/Kolkata",
+//     day: "2-digit",
+//     month: "short",
+//     year: "numeric"
+//   };
+
+//   let formatted = now.toLocaleDateString("en-GB", options);
+
+//   document.getElementById("reportDate").innerText =
+//     "Date: " + formatted + "";
+// }
+
+setReportDate();
+
+/* ADD DATA */
+function addData() {
+  let merchant = document.getElementById("merchant").value;
+  let inr = parseFloat(document.getElementById("inr").value);
+  let rate = parseFloat(document.getElementById("rate").value);
+
+  if (!merchant || !inr || !rate) {
+    alert("Fill all fields");
+    return;
+  }
+
+  let usdt = inr / rate;
+  count++;
+
+  let row = document.createElement("tr");
+
+  row.innerHTML = `
+    <td>${count}</td>
+    <td class="merchant">${merchant}</td>
+    <td class="inr">${inr}</td>
+    <td class="rate">${rate}</td>
+    <td class="usdt">${usdt.toFixed(6)}</td>
+    <td>
+      <button class="editBtn" onclick="editRow(this)">Edit</button>
+      <button class="saveBtn" onclick="saveRow(this)" style="display:none;">Save</button>
+    </td>
+  `;
+
+  document.querySelector("#dataTable tbody").appendChild(row);
+
+  updateTotal();
+
+  document.getElementById("merchant").value = "";
+  document.getElementById("inr").value = "";
+  document.getElementById("rate").value = "";
+}
+
+/* EDIT */
+function editRow(btn) {
+  let row = btn.parentElement.parentElement;
+
+  row.querySelectorAll(".merchant, .inr, .rate").forEach(cell => {
+    cell.innerHTML = `<input value="${cell.innerText}" />`;
+  });
+
+  btn.style.display = "none";
+  btn.nextElementSibling.style.display = "inline-block";
+}
+
+/* SAVE */
+function saveRow(btn) {
+  let row = btn.parentElement.parentElement;
+
+  let merchant = row.querySelector(".merchant input").value;
+  let inr = parseFloat(row.querySelector(".inr input").value);
+  let rate = parseFloat(row.querySelector(".rate input").value);
+
+  let usdt = inr / rate;
+
+  row.querySelector(".merchant").innerText = merchant;
+  row.querySelector(".inr").innerText = inr;
+  row.querySelector(".rate").innerText = rate;
+  row.querySelector(".usdt").innerText = usdt.toFixed(6);
+
+  btn.style.display = "none";
+  btn.previousElementSibling.style.display = "inline-block";
+
+  updateTotal();
+}
+
+/* TOTAL */
+function updateTotal() {
+  let total = 0;
+
+  document.querySelectorAll(".usdt").forEach(cell => {
+    total += parseFloat(cell.innerText);
+  });
+
+  document.getElementById("totalUSDT").innerText =
+    "Total USDT: " + total.toFixed(6);
+}
+
+/* DOWNLOAD */
+function downloadReport() {
+  html2canvas(document.getElementById("reportOnly"), { scale: 2 }).then(canvas => {
+    let link = document.createElement("a");
+    link.download = "Settlement_Given_Report.png";
+    link.href = canvas.toDataURL();
+    link.click();
+  });
+}
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Enterprise Merchant Analytics</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+<style>
+
+/* ================= GLOBAL ================= */
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #eef2f7;
+}
+
+.container {
+  max-width: 1200px;
+  margin: auto;
+  padding: 15px;
+}
+
+h2 {
+  text-align: center;
+  margin: 10px 0 20px;
+  font-size: 22px;
+}
+
+/* ================= BOX ================= */
+.box {
+  background: rgb(255, 255, 255);
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 15px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+}
+
+/* ================= SUMMARY ================= */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+/* responsive fix */
+@media(max-width:900px){
+  .summary{
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.card {
+  background: #fff;
+  padding: 14px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 14px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+}
+
+/* ================= TABLE ================= */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  padding: 10px;
+  text-align: center;
+  border-bottom: 1px solid #eee;
+}
+
+th {
+  background: #111;
+  color: white;
+}
+
+/* ================= BUTTON ================= */
+button {
+  padding: 8px 12px;
+  margin: 5px;
+  border: none;
+  border-radius: 6px;
+  background: black;
+  color: white;
+  cursor: pointer;
+}
+
+/* ================= EXPORT AREA ================= */
+#exportArea {
+  width: 100%;
+  max-width: 1200px;
+  margin: auto;
+  background: #0f172a;
+  color: white;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+/* EXPORT HEADER */
+.export-title {
+  text-align: center;
+  margin-bottom: 15px;
+}
+
+.export-title h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+/* ================= KPI ================= */
+.kpi {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+/* responsive */
+@media(max-width:900px){
+  .kpi{
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.kpi div {
+  background: #1e293b;
+  padding: 14px;
+  border-radius: 10px;
+  text-align: center;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+
+  min-height: 80px;
+}
+
+.kpi span {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.kpi b {
+  font-size: 18px;
+  margin-top: 5px;
+}
+
+.green { background: #16a34a !important; }
+.red { background: #dc2626 !important; }
+.yellow { background: #f59e0b !important; }
+.blue { background: #3b82f6 !important; }
+
+/* EXPORT TABLE */
+#exp_table {
+  background: white;
+  color: black;
+  padding: 10px;
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+/* RESPONSIVE TABLE SCROLL */
+.table-wrapper {
+  overflow-x: auto;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>📊 Intent Payin Status Overview</h2>
+
+<div class="box">
+  <input type="file" id="csvFile">
+</div>
+
+<!-- SUMMARY -->
+<div class="box summary" id="summary"></div>
+
+<!-- CHART -->
+<div class="box">
+  <select id="chartType" onchange="renderChart(this.value)">
+    <option value="bar">Merchant Performance</option>
+    <option value="pie">Overall Status</option>
+    <option value="doughnut">Success vs Failed</option>
+  </select>
+
+  <canvas id="chartCanvas"></canvas>
+</div>
+
+<!-- ACTIONS -->
+<div class="box">
+  <button onclick="generateReport()">📄 Generate Report</button>
+  <button onclick="copyReport()">📋 Copy</button>
+  <button onclick="downloadFullReport()">📥 Download Image</button>
+
+  <textarea id="reportBox" rows="7"></textarea>
+</div>
+
+<!-- TABLE -->
+<div class="box table-wrapper">
+<table>
+<thead>
+<tr>
+<th>Merchant</th>
+<th>Total Transactions</th>
+<th>Success</th>
+<th>Failed</th>
+<th>Processing</th>
+<th>Success Rate</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+</div>
+
+<!-- ================= EXPORT ================= -->
+<div id="exportArea">
+
+  <div class="export-title">
+    <h1>📊 Only Intent Pay-in Report</h1>
+    <p id="exp_date"></p>
+  </div>
+
+  <div class="kpi">
+    <div><span>Total Transactions</span><b id="t_total"></b></div>
+    <div class="green"><span>Success</span><b id="t_success"></b></div>
+    <div class="red"><span>Failed</span><b id="t_failed"></b></div>
+    <div class="yellow"><span>Processing</span><b id="t_processing"></b></div>
+    <div class="blue"><span>Success Rate</span><b id="t_rate"></b></div>
+  </div>
+
+  <div id="exp_table"></div>
+
+</div>
+
+<script>
+
+let chart;
+let dataMap = {};
+let totals = {total:0, success:0, failed:0, processing:0};
+
+/* LOAD CSV */
+document.getElementById("csvFile").addEventListener("change", e => {
+
+  Papa.parse(e.target.files[0], {
+    header: true,
+    skipEmptyLines: true,
+    complete: function(res) {
+
+      dataMap = {};
+      totals = {total:0, success:0, failed:0, processing:0};
+
+      res.data.forEach(r => {
+
+        let m = r["Merchant Name"];
+        let s = (r["Payment Status"] || "").toLowerCase();
+
+        if(!m) return;
+
+        if(!dataMap[m]) {
+          dataMap[m] = {total:0, success:0, failed:0, processing:0};
+        }
+
+        dataMap[m].total++;
+        totals.total++;
+
+        if(s === "success") {
+          dataMap[m].success++;
+          totals.success++;
+        } else if(s === "failed") {
+          dataMap[m].failed++;
+          totals.failed++;
+        } else {
+          dataMap[m].processing++;
+          totals.processing++;
+        }
+      });
+
+      renderSummary();
+      renderTable();
+      renderChart("bar");
+    }
+  });
+});
+
+/* SUMMARY */
+function renderSummary() {
+
+  let rate = ((totals.success/totals.total)*100 || 0).toFixed(2);
+
+  document.getElementById("summary").innerHTML = `
+    <div class="card">Total Txns<br><b>${totals.total}</b></div>
+    <div class="card">Success<br><b>${totals.success}</b></div>
+    <div class="card">Failed<br><b>${totals.failed}</b></div>
+    <div class="card">Processing<br><b>${totals.processing}</b></div>
+    <div class="card">Rate<br><b>${rate}%</b></div>
+  `;
+}
+
+/* TABLE */
+function renderTable() {
+
+  let html = "";
+
+  for(let m in dataMap) {
+
+    let d = dataMap[m];
+    let rate = ((d.success/d.total)*100 || 0).toFixed(2);
+
+    html += `
+      <tr>
+        <td>${m}</td>
+        <td>${d.total}</td>
+        <td>${d.success}</td>
+        <td>${d.failed}</td>
+        <td>${d.processing}</td>
+        <td>${rate}%</td>
+      </tr>
+    `;
+  }
+
+  document.getElementById("table").innerHTML = html;
+}
+
+/* CHART */
+function renderChart(type) {
+
+  if(chart) chart.destroy();
+
+  let labels = Object.keys(dataMap);
+  let values = labels.map(m => ((dataMap[m].success/dataMap[m].total)*100 || 0).toFixed(2));
+
+  chart = new Chart(document.getElementById("chartCanvas"), {
+    type: type,
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Success %",
+        data: values
+      }]
+    }
+  });
+}
+
+/* REPORT */
+function generateReport() {
+
+  let date = new Date().toLocaleDateString();
+
+  let text = `DAILY MERCHANT PAYIN REPORT (${date})
+
+TOTAL TRANSACTIONS: ${totals.total}
+SUCCESS: ${totals.success}
+FAILED: ${totals.failed}
+PROCESSING: ${totals.processing}
+
+-------------------------
+MERCHANT WISE REPORT
+-------------------------
+`;
+
+  for(let m in dataMap) {
+
+    let d = dataMap[m];
+    let r = ((d.success/d.total)*100 || 0).toFixed(2);
+
+    text += `
+${m}
+Total Transactions: ${d.total}
+Success: ${d.success}
+Failed: ${d.failed}
+Processing: ${d.processing}
+Success Rate: ${r}%
+-------------------------
+`;
+  }
+
+  document.getElementById("reportBox").value = text;
+}
+
+/* COPY */
+function copyReport() {
+  navigator.clipboard.writeText(document.getElementById("reportBox").value);
+  alert("Copied");
+}
+
+/* EXPORT IMAGE (RESPONSIVE + CLEAN) */
+function downloadFullReport() {
+
+  let date = new Date().toLocaleDateString();
+  let rate = ((totals.success/totals.total)*100 || 0).toFixed(2);
+
+  document.getElementById("t_total").innerText = totals.total;
+  document.getElementById("t_success").innerText = totals.success;
+  document.getElementById("t_failed").innerText = totals.failed;
+  document.getElementById("t_processing").innerText = totals.processing;
+  document.getElementById("t_rate").innerText = rate + "%";
+
+  let table = `<table border="1" style="width:100%;border-collapse:collapse;text-align:center;font-size:12px;">
+  <tr>
+    <th>Merchant</th>
+    <th>Total</th>
+    <th>Success</th>
+    <th>Failed</th>
+    <th>Processing</th>
+    <th>Success Rate</th>
+  </tr>`;
+
+  for(let m in dataMap) {
+
+    let d = dataMap[m];
+    let r = ((d.success/d.total)*100 || 0).toFixed(2);
+
+    table += `
+      <tr>
+        <td>${m}</td>
+        <td>${d.total}</td>
+        <td>${d.success}</td>
+        <td>${d.failed}</td>
+        <td>${d.processing}</td>
+        <td>${r}%</td>
+      </tr>
+    `;
+  }
+
+  table += "</table>";
+
+  document.getElementById("exp_table").innerHTML = table;
+
+  setTimeout(() => {
+
+    html2canvas(document.getElementById("exportArea"), {
+      scale: 3,
+      width: document.getElementById("exportArea").scrollWidth,
+      backgroundColor: "#0f172a",
+      useCORS: true
+    }).then(canvas => {
+
+      let link = document.createElement("a");
+      link.download = `Merchant_Report_${date}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
+
+  }, 800);
+}
+
+</script>
+
+</body>
+</html>

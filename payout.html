@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Payout Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+<style>
+
+/* ================= BASE ================= */
+body{
+  font-family:Arial;
+  background:#f5f7fb;
+  margin:0;
+  padding:20px;
+}
+
+.container{
+  max-width:1200px;
+  margin:auto;
+}
+
+h2{
+  text-align:center;
+  margin-bottom:15px;
+}
+
+/* ================= BOX ================= */
+.box{
+  background:white;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:15px;
+  box-shadow:0 2px 8px rgba(0,0,0,0.08);
+}
+
+/* ================= SUMMARY (COLORFUL) ================= */
+.summary{
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:10px;
+}
+
+.card{
+  background:white;
+  padding:14px;
+  border-radius:10px;
+  text-align:center;
+  font-weight:bold;
+  box-shadow:0 2px 6px rgba(0,0,0,0.06);
+}
+
+.card:nth-child(1){border-top:4px solid #3b82f6;}
+.card:nth-child(2){border-top:4px solid #16a34a;}
+.card:nth-child(3){border-top:4px solid #dc2626;}
+.card:nth-child(4){border-top:4px solid #f59e0b;}
+.card:nth-child(5){border-top:4px solid #8b5cf6;}
+
+/* ================= TABLE ================= */
+table{
+  width:100%;
+  border-collapse:collapse;
+}
+
+th,td{
+  padding:8px;
+  text-align:center;
+  border-bottom:1px solid #eee;
+  font-size:14px;
+}
+
+th{
+  background:#111;
+  color:white;
+}
+
+/* ================= BUTTON ================= */
+button{
+  padding:8px 12px;
+  margin:5px;
+  border:none;
+  background:#111;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+/* ================= EXPORT AREA (FIXED ALIGNMENT) ================= */
+#exportArea{
+  width:1100px;          /* FIXED */
+  margin:auto;
+  background:#ffffff;
+  color:black;
+  padding:20px;
+  border-radius:12px;
+  box-sizing:border-box;
+}
+
+/* TITLE */
+.export-title{
+  text-align:center;
+  margin-bottom:15px;
+}
+
+/* ================= KPI COLORFUL ================= */
+.kpi{
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:10px;
+  margin-bottom:15px;
+}
+
+.kpi div{
+  padding:14px;
+  border-radius:10px;
+  text-align:center;
+  color:white;
+  font-weight:bold;
+}
+
+.kpi div:nth-child(1){background:#3b82f6;}
+.kpi div:nth-child(2){background:#16a34a;}
+.kpi div:nth-child(3){background:#dc2626;}
+.kpi div:nth-child(4){background:#f59e0b;}
+.kpi div:nth-child(5){background:#8b5cf6;}
+
+/* EXPORT TABLE FIX */
+#expTable{
+  background:white;
+  padding:10px;
+  border-radius:10px;
+}
+
+#expTable table{
+  width:100%;
+  border-collapse:collapse;
+  table-layout:fixed;
+}
+
+#expTable th,
+#expTable td{
+  padding:6px;
+  font-size:12px;
+  text-align:center;
+  word-wrap:break-word;
+}
+
+/* RESPONSIVE */
+@media(max-width:900px){
+  .summary,.kpi{
+    grid-template-columns:repeat(2,1fr);
+  }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>📊 Payout Status Overview</h2>
+
+<div class="box">
+  <input type="file" id="fileInput">
+</div>
+
+<div class="box summary" id="summary"></div>
+
+<div class="box">
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="box">
+  <button onclick="generateReport()">Generate Report</button>
+  <button onclick="downloadImage()">Download Image</button>
+
+  <textarea id="report" rows="8" style="width:100%"></textarea>
+</div>
+
+<div class="box">
+<table>
+<thead>
+<tr>
+<th>Merchant</th>
+<th>Total</th>
+<th>Success</th>
+<th>Failed</th>
+<th>Pending</th>
+<th>Rate</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+</div>
+
+<!-- ================= EXPORT ================= -->
+<div id="exportArea">
+
+<div class="export-title">
+  <h2>Daily Payout Report</h2>
+  <p id="date"></p>
+</div>
+
+<div class="kpi">
+  <div>Total<br><span id="t1"></span></div>
+  <div>Success<br><span id="t2"></span></div>
+  <div>Failed<br><span id="t3"></span></div>
+  <div>Pending<br><span id="t4"></span></div>
+  <div>Rate<br><span id="t5"></span></div>
+</div>
+
+<div id="expTable"></div>
+
+</div>
+
+<script>
+
+let data={}, totals={t:0,s:0,f:0,p:0};
+let chart;
+
+/* LOAD */
+document.getElementById("fileInput").addEventListener("change", e=>{
+
+Papa.parse(e.target.files[0],{
+header:true,
+skipEmptyLines:true,
+complete:function(res){
+
+data={};
+totals={t:0,s:0,f:0,p:0};
+
+res.data.forEach(r=>{
+
+let m=r["Merchant Name"];
+let s=(r["Payout Status"]||"").toLowerCase();
+
+if(!m) return;
+
+if(!data[m]) data[m]={t:0,s:0,f:0,p:0};
+
+data[m].t++; totals.t++;
+
+if(s==="success"){data[m].s++; totals.s++;}
+else if(s==="failed"){data[m].f++; totals.f++;}
+else{data[m].p++; totals.p++;}
+
+});
+
+render();
+
+}
+});
+
+});
+
+/* RENDER */
+function render(){
+
+let rate=((totals.s/totals.t)*100||0).toFixed(2);
+
+document.getElementById("summary").innerHTML=`
+<div class="card">Total<br>${totals.t}</div>
+<div class="card">Success<br>${totals.s}</div>
+<div class="card">Failed<br>${totals.f}</div>
+<div class="card">Pending<br>${totals.p}</div>
+<div class="card">Rate<br>${rate}%</div>
+`;
+
+let labels=[],vals=[],html="";
+
+for(let m in data){
+
+let d=data[m];
+let r=((d.s/d.t)*100||0).toFixed(2);
+
+labels.push(m);
+vals.push(r);
+
+html+=`
+<tr>
+<td>${m}</td>
+<td>${d.t}</td>
+<td>${d.s}</td>
+<td>${d.f}</td>
+<td>${d.p}</td>
+<td>${r}%</td>
+</tr>
+`;
+
+}
+
+document.getElementById("table").innerHTML=html;
+
+if(chart) chart.destroy();
+
+chart=new Chart(document.getElementById("chart"),{
+type:"bar",
+data:{
+labels:labels,
+datasets:[{label:"Success %",data:vals}]
+}
+});
+
+}
+
+/* REPORT */
+function generateReport(){
+
+let date=new Date().toLocaleDateString();
+
+let text=`DAILY PAYOUT REPORT (${date})
+
+TOTAL: ${totals.t}
+SUCCESS: ${totals.s}
+FAILED: ${totals.f}
+PENDING: ${totals.p}
+
+-------------------------
+MERCHANT WISE REPORT
+-------------------------
+`;
+
+for(let m in data){
+
+let d=data[m];
+let r=((d.s/d.t)*100||0).toFixed(2);
+
+text+=`
+${m}
+Total: ${d.t}
+Success: ${d.s}
+Failed: ${d.f}
+Pending: ${d.p}
+Rate: ${r}%
+-------------------------
+`;
+}
+
+document.getElementById("report").value=text;
+
+}
+
+/* DOWNLOAD FIXED */
+function downloadImage(){
+
+let date=new Date().toLocaleDateString();
+
+document.getElementById("date").innerText=date;
+
+document.getElementById("t1").innerText=totals.t;
+document.getElementById("t2").innerText=totals.s;
+document.getElementById("t3").innerText=totals.f;
+document.getElementById("t4").innerText=totals.p;
+document.getElementById("t5").innerText=((totals.s/totals.t)*100||0).toFixed(2)+"%";
+
+let table="<table border='1' style='width:100%;border-collapse:collapse;text-align:center;font-size:12px'><tr><th>Merchant</th><th>Total</th><th>Success</th><th>Failed</th><th>Pending</th><th>Rate</th></tr>";
+
+for(let m in data){
+
+let d=data[m];
+let r=((d.s/d.t)*100||0).toFixed(2);
+
+table+=`
+<tr>
+<td>${m}</td>
+<td>${d.t}</td>
+<td>${d.s}</td>
+<td>${d.f}</td>
+<td>${d.p}</td>
+<td>${r}%</td>
+</tr>
+`;
+}
+
+table+="</table>";
+
+document.getElementById("expTable").innerHTML=table;
+
+setTimeout(()=>{
+
+html2canvas(document.getElementById("exportArea"),{
+scale:3,
+backgroundColor:"#ffffff",
+width:1100
+}).then(canvas=>{
+
+let a=document.createElement("a");
+a.download="Payout_Report.png";
+a.href=canvas.toDataURL();
+a.click();
+
+});
+
+},500);
+
+}
+
+</script>
+
+</body>
+</html>
